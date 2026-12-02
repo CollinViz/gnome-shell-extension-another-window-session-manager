@@ -338,6 +338,11 @@ export const MoveSession = class {
     }
 
     _restoreWindowState(metaWindow, saved_window_session) {
+        // A window can be closed (unmanaging) while AWSM is restoring its
+        // state. Mutating such a window hits fatal assertions in mutter
+        // (meta_window_maximize: '!window->unmanaging' / meta_window_get_workspaces)
+        // and aborts the whole shell. See mutter issue #3224.
+        if (!metaWindow || (typeof metaWindow.is_destroyed === 'function' && metaWindow.is_destroyed())) return;
         // window state
         const window_state = saved_window_session.window_state;
         if (window_state.is_above) {
@@ -423,6 +428,9 @@ export const MoveSession = class {
     }
 
     _moveResizeFrame(metaWindow, saved_window_session) {
+        // Same unmanaging-window guard as _restoreWindowState: moving or
+        // querying a work area of a destroyed window aborts GNOME Shell.
+        if (!metaWindow || (typeof metaWindow.is_destroyed === 'function' && metaWindow.is_destroyed())) return;
         const window_position = saved_window_session.window_position;
         if (window_position.provider === 'Meta') {
             const to_x = window_position.x_offset;
@@ -431,6 +439,7 @@ export const MoveSession = class {
             const to_height = window_position.height;
 
             const currentMonitor = metaWindow.get_monitor();
+            if (currentMonitor < 0) return; // window lost its monitor -> mutter asserts on negative monitor index
             const rectWorkArea = metaWindow.get_work_area_for_monitor(currentMonitor);
 
             // For more info about the below issue see also: https://github.com/Leleat/Tiling-Assistant/blob/1e4176a9a7037ee5dd0612e4c9f9dbe45d4e67cf/tiling-assistant%40leleat-on-github/src/extension/tilingWindowManager.js#L186-L199
